@@ -35,7 +35,7 @@
   "foundation-unsafe | Sources/ds-pad/PadKeyboard+Mac.swift" : 16,
   "foundation-unsafe | Sources/ds-pad/SettingsMigration.swift" : 1,
   "foundation-unsafe | Sources/ds-pad/TriggerAudition.swift" : 3,
-  "foundation-unsafe | Sources/ds-pad/VoiceLevel.swift" : 8,
+  "foundation-unsafe | Sources/ds-pad/VoiceLevel.swift" : 7,
   "foundation-unsafe | Sources/ds-pad/WebLink+ThisMac.swift" : 3,
   "foundation-unsafe | Sources/ds-pad/WheelImages.swift" : 3,
   "foundation-unsafe | Sources/ds-probe/main.swift" : 4,
