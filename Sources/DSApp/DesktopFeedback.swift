@@ -13,6 +13,14 @@ package final class DesktopFeedback {
     private weak var voice: DictationInput?
     private var light = LightFeedback(), state: DesktopInput.State, looping = false
     private var shown: Float = 0, speech: UInt64 = 0
+    /// The voice over Bluetooth, from the sound that is decoded for the dictation (`BluetoothCapture.listen`). The light's
+    /// report goes out every 25 ms whatever it shows, so following the voice takes nothing more from the link.
+    private let overBluetooth = VoiceLoudness()
+    /// How loud the voice is; nil while nothing is heard: the light breathes.
+    private var level: Float? {
+        guard let connection, connection.device?.transport.viaPlugin == true else { return parts.voice.meter.level() }
+        return connection.capture.hearing ? overBluetooth.level : nil
+    }
     /// Dictation or a recording runs: the light says so.
     package private(set) var listening = false
     package func listen(_ on: Bool) { listening = on; if !on { shown = 0 }; show() }
@@ -25,7 +33,7 @@ package final class DesktopFeedback {
         let on = Configuration.live.input.desktopAtLaunch
         state = .init(enabled: on, sticksEnabled: true, layer: on ? .base : .disabled)
         let meter = parts.voice.meter
-        Configuration.observeLive { meter.configure($0.light) }
+        Configuration.observeLive { [overBluetooth] in meter.configure($0.light); overBluetooth.apply($0.light) }
     }
     /// The connection is made with `handle`, so it comes after this.
     package func attach(_ connection: ConnectionRuntime, voice: DictationInput) { self.connection = connection; self.voice = voice }
@@ -44,7 +52,7 @@ package final class DesktopFeedback {
         if options.testsFeedback { test(connection) }
     }
     package func suspended() {
-        parts.voice.meter.stop()
+        stopMeter()
         looping = false; testing = false; listening = false; shown = 0       // nothing is drawn on a controller that is gone
         light = LightFeedback()
     }
@@ -59,7 +67,7 @@ package final class DesktopFeedback {
         connection.every(0.025) { [weak self] in
             guard let self, !testing else { return }
             ticks += 1
-            if listening, Configuration.live.light.reactive, let level = parts.voice.meter.level() {
+            if listening, Configuration.live.light.reactive, let level {
                 shown += (level - shown) * (level > shown ? 0.95 : 0.7)
                 if options.showsLevel, ticks % 10 == 0 {
                     let bars = Int(min(1, max(0, shown)) * 30)
@@ -74,7 +82,7 @@ package final class DesktopFeedback {
         let settings = Configuration.live.light, now = AppEngine.clock.now
         // Cancelling can come before `handle`: the session's state now, while `state` stays what was last announced.
         light.update(connection.accepting && connection.desktopEnabled ? desk.session.state : state, at: now)
-        let level = listening && parts.voice.meter.level() != nil ? shown : nil
+        let level = listening && self.level != nil ? shown : nil
         let rgb = light.rgb(at: now, listening: listening, level: level, breathe: settings.breathe, reactive: settings.reactive, agent: notice())
         write(rgb.r, rgb.g, rgb.b)
     }
@@ -151,13 +159,17 @@ package final class DesktopFeedback {
         // The start, the pulse in R2 while it records, and the end.
         speech = output.haptics.beginSpeech(immediate: immediate)
     }
-    /// The microphone is open. Over Bluetooth it is the controller's own and not listened to twice: the light breathes.
+    private func stopMeter() { parts.voice.meter.stop(); connection?.capture.listen(nil) }
+    /// The microphone is open. Over Bluetooth it is the controller's own, and what it hears is not recorded twice.
     package func voiceCaptureStarted() {
         let light = Configuration.live.light
-        if light.reactive, light.enabled, connection?.device?.transport.viaPlugin != true { parts.voice.meter.start() }
+        guard light.reactive, light.enabled else { return }
+        guard let connection, connection.device?.transport.viaPlugin == true else { parts.voice.meter.start(); return }
+        overBluetooth.reset()
+        connection.capture.listen { [overBluetooth] in overBluetooth.take($0) }
     }
     package func voiceStopped() {
-        parts.voice.meter.stop()
+        stopMeter()
         listen(false)
         output.haptics.endSpeech(session: speech)
         say(L10n.t("app.main.dictation.end.status"))

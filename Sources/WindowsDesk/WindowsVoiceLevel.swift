@@ -1,5 +1,6 @@
 // The voice's loudness for the light bar on Windows: the system's default microphone (the controller's own, over USB) while
-// dictation runs. The sums are `VoiceLoudness` (DSRuntime). Over Bluetooth the light breathes, as on a Mac.
+// dictation runs. The sums are `VoiceLoudness` (DSRuntime). Over Bluetooth the light hears
+// the sound that is decoded for the dictation (DesktopFeedback), as on a Mac.
 import DSBase
 import DSRuntime
 import Foundation

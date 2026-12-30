@@ -1,5 +1,6 @@
 // VoiceLoudness.swift — how loud the voice is, 0…1, for the light bar that follows it while dictating. The sums were
-// ds-pad's VoiceLevel.swift; both systems feed it 48 kHz mono from their own microphone (`VoiceLevel`, `WindowsVoiceLevel`).
+// ds-pad's VoiceLevel.swift. Over USB both systems feed it 48 kHz mono from their own microphone (`VoiceLevel`,
+// `WindowsVoiceLevel`); over Bluetooth it hears the sound `BluetoothCapture` decodes for the dictation anyway.
 import DSBase
 import DSConfig
 import Foundation
@@ -63,7 +64,8 @@ package final class VoiceLoudness: @unchecked Sendable {
             norm = (db - fixed.floor) / (fixed.ceiling - fixed.floor)
         } else {
             // Down to the pauses quickly, up while somebody speaks only by about 0.2 dB a second.
-            let noise = s.noise.map { db < $0 ? $0 + (db - $0) * 0.1 : $0 + 0.002 } ?? db
+            // Digital silence is no room: a floor learned from it would keep the light full for minutes.
+            let quiet = max(db, -75), noise = s.noise.map { quiet < $0 ? $0 + (quiet - $0) * 0.1 : $0 + 0.002 } ?? quiet
             s.noise = noise
             norm = (db - noise - s.gate) / s.range
         }

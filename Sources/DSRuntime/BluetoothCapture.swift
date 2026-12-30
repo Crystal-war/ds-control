@@ -73,12 +73,18 @@ package final class BluetoothCapture {
     /// The other Mac wants the frames too; read on the frames' thread.
     package var forwarding: Bool { lock.withLock { live.remote } }
 
+    /// Also gives the sound that comes in anyway to the light, 48 kHz mono on the frames' thread; it opens and sends nothing.
+    package func listen(_ take: ((UnsafeBufferPointer<Float>) -> Void)?) { lock.withLock { listener = take } }
+    /// Sound is coming in now.
+    package var hearing: Bool { lock.withLock { live.open && live.heard } }
+
     private let port: Port
     private let tasks: ConnectionTasks, needTasks: ConnectionTasks
     /// The frames' side of the session, with the decoder, under `lock`.
     private struct Live { var open = false, preparing = false, heard = false, remote = false, received = 0, concealed = 0 }
     private let lock = NSLock()
     private var live = Live()
+    private var listener: ((UnsafeBufferPointer<Float>) -> Void)?   // under `lock`
     private let decoder: any MicFrameDecoder
     private var started: UInt64 = 0, reopens = 0, gaveUp = false   // main thread
     private var heard: Bool { lock.withLock { live.heard } }
@@ -163,7 +169,10 @@ package final class BluetoothCapture {
     package func packet(_ bytes: [UInt8]) {
         lock.lock()
         guard live.open else { lock.unlock(); return }
-        let result = decoder.push(bytes, port.write)
+        let result = decoder.push(bytes) { [port, listener] pcm, frames in
+            port.write(pcm, frames)
+            listener?(UnsafeBufferPointer(start: pcm, count: Int(frames)))
+        }
         live.received += result.received; live.concealed += result.concealed
         if result.received > 0 { live.heard = true }
         let preparing = live.preparing
@@ -175,7 +184,7 @@ package final class BluetoothCapture {
         guard !samples.isEmpty else { return }
         let preparing: Bool? = lock.withLock {
             guard live.open else { return nil }
-            samples.withUnsafeBufferPointer { port.write($0.baseAddress!, UInt32($0.count)) }
+            samples.withUnsafeBufferPointer { port.write($0.baseAddress!, UInt32($0.count)); listener?($0) }
             live.received += samples.count / 960; live.heard = true
             return live.preparing
         }
