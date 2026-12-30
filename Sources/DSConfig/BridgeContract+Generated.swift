@@ -59,6 +59,7 @@ extension BridgeContract {
         "revealMemo": Request(domain: "Memo", required: ["name"], optional: []),
         "revealMemoFolder": Request(domain: "Memo", required: [], optional: []),
         "saveMemo": Request(domain: "Memo", required: ["name", "title", "tags", "text", "modified"], optional: []),
+        "setAgentProgram": Request(domain: "Memo", required: ["agent"], optional: ["path"]),
         "setMemoFolder": Request(domain: "Memo", required: [], optional: []),
         "trashMemo": Request(domain: "Memo", required: ["name"], optional: []),
         "memoOriginal": Request(domain: "MemoTidy", required: ["name"], optional: []),

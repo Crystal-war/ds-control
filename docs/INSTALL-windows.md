@@ -37,6 +37,12 @@
 
   不要了，就在这行末尾加上 `-Uninstall` 再运行一次。卸载 DS Control 之前先移除它，它不会跟着删。锁屏和系统的授权提示，装了也控制不了。
 
+## 窗口显示“安装文件夹被标成低权限”
+
+有的 Agent（比如 DeepSeek Harness）会给工作区文件夹打上“低完整性”标记，关掉以后标记还在。DS Control 的安装文件夹被设成工作区后，DS Control 就写不了自己的文件，窗口也打不开。
+
+重新运行一次安装程序就好，设置都留着。以后别把 `%LOCALAPPDATA%\Programs\DS Control` 设成 Agent 的工作区。
+
 ## 数据在哪
 
 | 内容 | 位置 |
@@ -62,6 +68,8 @@
 打包的程序每次启动都会把 DS Control 的 Skill 装进这台电脑上的 Claude Code 和 Codex（`~/.claude/skills`、`~/.agents/skills`），不想要可以在设置里关掉。`dsctl.exe` 在程序目录里。
 
 随手记“录完自动整理”可以用 Claude Code、Codex 和 DeepSeek Harness，还不能用 ZCode。Codex 在 Windows 上的沙盒连不上 DS Control，所以整理时会不带沙盒运行，只限那一次。
+
+Agent 装在自己选的位置（比如 `F:\DSH`）、DS Control 没找到时，到 **设置 › Agent › Agent 装在哪**，点“选程序”，或者填程序或它所在文件夹的路径。DS Control 只看你填的位置，不搜整个硬盘；清空就恢复自动查找。
 
 ## 卸载
 
