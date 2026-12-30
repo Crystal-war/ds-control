@@ -62,11 +62,25 @@ package final class MicrophoneLock {
     }
 
     /// The device the system input should be on: the controller's microphone, else the chosen one, else none.
-    /// `isOwn`: DS Control's own microphone device, which carries the sound over Bluetooth.
-    package static func target(_ devices: [Device], fallback: String?, transport: ControllerTransport? = nil,
+    /// `isOwn`: DS Control's own microphone device, which carries the sound over Bluetooth, and with `ownOverCable` over
+    /// the cable too: without it the controller's own comes first there.
+    package static func target(_ devices: [Device], fallback: String?, transport: ControllerTransport? = nil, ownOverCable: Bool = false,
                                isOwn: (Device) -> Bool = { $0.uid == bluetoothUID }) -> Device? {
         if transport?.viaPlugin == true { return devices.first(where: isOwn) }
-        return devices.first { $0.name.localizedCaseInsensitiveContains("DualSense") } ?? devices.first { $0.uid == fallback }
+        let wired = cable(devices, isOwn: isOwn), own = devices.first(where: isOwn)
+        return (ownOverCable ? own ?? wired : wired ?? own) ?? devices.first { $0.uid == fallback }
+    }
+    /// The controller's own USB microphone, not DS Control's device of a like name (silent over a Mac's cable).
+    private static func cable(_ devices: [Device], isOwn: (Device) -> Bool) -> Device? {
+        devices.first { !isOwn($0) && $0.name.localizedCaseInsensitiveContains("DualSense") }
+    }
+    /// The controller's USB microphone as last seen.
+    package var cableInput: Device? { Self.cable(devices, isOwn: isOwn) }
+    /// Main thread: the microphone the lock holds, nil while it is off or has none. What DS Control records itself opens
+    /// this one by name: the system input can be on Bluetooth earphones for a moment before the lock moves it back, and
+    /// opening it then puts them in their call mode.
+    package var lockedInput: Device? {
+        enabled ? Self.target(devices, fallback: fallback, transport: transport(), ownOverCable: ownOverCable, isOwn: isOwn) : nil
     }
 
     private struct Snapshot { var loaded = false; var devices: [Device] = []; var current: UInt32? }
@@ -94,7 +108,7 @@ package final class MicrophoneLock {
     /// whether the system input is on it.
     package func named(_ transport: ControllerTransport?) -> (name: String, listening: Bool) {
         let seen = snapshot, own = seen.devices.first(where: isOwn)
-        let cable = seen.devices.first { !isOwn($0) && $0.name.localizedCaseInsensitiveContains("DualSense") }
+        let cable = Self.cable(seen.devices, isOwn: isOwn)
         guard let device = transport == .usb && !ownOverCable ? cable ?? own : own ?? cable else { return ("", false) }
         return (device.name, seen.current == device.id)
     }
@@ -133,6 +147,10 @@ package final class MicrophoneLock {
         check()
     }
 
+    /// Main thread: the controller came, perhaps the other way (Bluetooth, then the cable). The device list may have
+    /// changed before that was known, and nothing else would look again.
+    package func controllerChanged() { if listening { check() } }
+
     /// Called on the main thread; the CoreAudio work happens on the queue. Changes that come while one check is
     /// queued or running are folded into one more check after it.
     private func check() {
@@ -161,7 +179,7 @@ package final class MicrophoneLock {
             queue.asyncAfter(deadline: .now() + Self.recheck) { AppEngine.loop.post { [weak self] in self?.check() } }
             return
         }
-        guard enabled, let target = Self.target(devices, fallback: fallback, transport: transport, isOwn: isOwn), current != target.id else { return }
+        guard enabled, let target = Self.target(devices, fallback: fallback, transport: transport, ownOverCable: ownOverCable, isOwn: isOwn), current != target.id else { return }
         let ((status, now), _) = timed { (audio.setDefaultInput(target.id), audio.defaultInput()) }
         guardLock.lock(); seen.current = now; guardLock.unlock()
         let message = status == 0 ? L10n.t("app.microphoneLock.restored.status", ["name": target.name]) : L10n.t("app.microphoneLock.restoreFailed.status", ["name": target.name, "status": status])

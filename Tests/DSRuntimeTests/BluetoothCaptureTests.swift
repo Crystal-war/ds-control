@@ -29,6 +29,21 @@ final class BluetoothCaptureTests: XCTestCase {
         capture.need(true)   // MIC-GATE: DS Control is recording, as in every test that does not say otherwise
     }
 
+    /// Luna 2026-12-30: over Bluetooth the light follows the voice too, from the frames that come for the dictation: it opens
+    /// and sends nothing of its own.
+    func testTheLightHearsTheFramesThatComeAnyway() {
+        var heard = 0
+        capture.listen { heard += $0.count }
+        capture.available = true; XCTAssertFalse(capture.hearing)
+        capture.lease(true); let calls = fake.calls
+        capture.packet(MicPacket.make(counter: 1)); capture.packet(MicPacket.make(counter: 2))
+        XCTAssertGreaterThan(heard, 0); XCTAssertEqual(heard, fake.frames, "what the dictation gets"); XCTAssertTrue(capture.hearing)
+        XCTAssertEqual(fake.calls, calls)
+        capture.listen(nil); let before = heard
+        capture.packet(MicPacket.make(counter: 3)); XCTAssertEqual(heard, before); XCTAssertGreaterThan(fake.frames, heard)
+        capture.lease(false); XCTAssertFalse(capture.hearing)
+    }
+
     /// MIC-GATE (hardware 2026-12-08): System Settings' Sound pane kept the system input open for a day, so the
     /// controller sent 100 microphone frames a second and its control reports fell to 33 a second. A lease alone
     /// opens nothing; the microphone opens when DS Control itself starts to record, and closes a moment after it stops.

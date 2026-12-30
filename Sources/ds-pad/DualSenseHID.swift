@@ -9,7 +9,7 @@
 
 import AppKit
 import Foundation
-import PlatformMac   // VoiceCoilOutput
+import PlatformMac   // MacCoilHelper
 import VoiceCoil
 
 // `HIDInputReport`, `HIDEndpoint` and `HIDSystem` are PAL's since XP-107 (Sources/PAL/HID.swift), with the system's
@@ -36,10 +36,10 @@ enum DualSenseHID {
     static let parts: ControllerParts = ControllerParts(
         hid: { connection }, output: output, desk: { Desktop.control }, foreground: BundledForeground(),
         details: { HandBack.describe(NSWorkspace.shared.frontmostApplication) },
-        coils: { synth in
-            let output = VoiceCoilOutput(source: synth)
-            return .init(start: { try output.start() }, running: { output.isRunning })
-        }, microphoneAllowed: { EngineMicrophone.allowed }, peer: Handoff.thisMac)
+        coils: { _ in
+            let helper = MacCoilHelper()
+            return .init(start: { try helper.start() }, running: { helper.running }, send: { helper.send($0) })
+        }, microphoneAllowed: { MicrophoneAccess.allowed }, peer: Handoff.thisMac)
 
     /// Where the parts of the program that stand alone get what they need. `main` calls it first; without it they are silent.
     static func wire() {

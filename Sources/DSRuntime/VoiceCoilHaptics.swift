@@ -28,7 +28,11 @@ package final class VoiceCoilHaptics {
     package struct Output {
         package var start: () throws -> Void
         package var running: () -> Bool
-        package init(start: @escaping () throws -> Void, running: @escaping () -> Bool) { self.start = start; self.running = running }
+        /// Where the sounds go when the synth that plays them is not in this process (a Mac's `MacCoilHelper`); never waits.
+        package var send: ((SynthCommand) -> Void)?
+        package init(start: @escaping () throws -> Void, running: @escaping () -> Bool, send: ((SynthCommand) -> Void)? = nil) {
+            self.start = start; self.running = running; self.send = send
+        }
     }
     private var output: Output
     /// The controller held now, for the coils over Bluetooth (nil: none).
@@ -47,6 +51,8 @@ package final class VoiceCoilHaptics {
     package struct NoOutput: Error {}
     /// The USB output that plays `synth`. Before the first sound, on the main thread.
     package func use(_ make: (HapticSynth) -> Output) { output = make(synth) }
+
+    private func send(_ command: SynthCommand) { if let send = output.send { send(command) } else { synth.send(command) } }
 
     package var status: [String: Any] { ["feel": feel, "strength": strength, "feels": Self.allFeels] }
     /// Settings: the feel and the strength (0.1–1.5; above 1 the sound is pushed into saturation). CFG-CORE: they are
@@ -106,7 +112,7 @@ package final class VoiceCoilHaptics {
         }
         prepareOutput()
         guard outputRunning else { return false }
-        synth.send(.play(id: "feedback", L: left, R: right, loop: false, .haptic))
+        send(.play(id: "feedback", L: left, R: right, loop: false, .haptic))
         return true
     }
     /// TSK-WHEEL R8: one light impact of the current feel, panned to where the picked droplet sits (-1 left … +1 right).
@@ -163,11 +169,11 @@ package final class VoiceCoilHaptics {
     package func playSpeaker(_ samples: [Float]) -> Bool {
         prepareOutput()
         guard outputRunning else { return false }
-        synth.send(.play(id: "speaker", L: samples, R: samples, loop: false, .audio))
+        send(.play(id: "speaker", L: samples, R: samples, loop: false, .audio))
         return true
     }
-    package func stopSpeaker() { synth.send(.stop(id: "speaker")) }
-    package func stopOnController() { connection()?.stopCoils(); synth.send(.stop(id: "feedback")) }
+    package func stopSpeaker() { send(.stop(id: "speaker")) }
+    package func stopOnController() { connection()?.stopCoils(); send(.stop(id: "feedback")) }
 
     /// The preset as a buffer for both coils, and how long it lasts in milliseconds (never shorter than its timeline,
     /// so HapticPlayback's timing does not change with the feel).

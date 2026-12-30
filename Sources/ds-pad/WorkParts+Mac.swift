@@ -12,7 +12,7 @@ extension NoteParts {
         let encoder: Part<(_ wav: URL, _ m4a: URL, _ done: @escaping (Error?) -> Void) -> Void>
         if #available(macOS 15, *) { encoder = .here({ MemoEncoder.m4a($0, $1, done: $2) }) } else { encoder = .absent(because: "the export to m4a came with macOS 15") }
         return NoteParts(
-            microphone: { QueueMicrophone(rate: $0, take: $1) }, player: { MemoPlayer() }, transcriber: { AppleTranscriber() }, encoder: encoder,
+            microphone: { QueueMicrophone<Int16>(rate: $0, take: $1) }, player: { MemoPlayer() }, transcriber: { AppleTranscriber() }, encoder: encoder,
             tracker: { IssueTracker.run($0, $1, input: $2, directory: $3, done: $4) }, agents: { MemoTidyAgents.live() },
             launch: { agent, prompt, model, effort in
                 MemoTidyAgents.live().launch(agent, prompt: prompt, model: model, effort: effort).map { .init(executable: $0.executable, arguments: $0.arguments, environment: $0.environment) }

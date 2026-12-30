@@ -1,7 +1,7 @@
 // Recorders.swift — what DS Control records itself, on every system (ONE-DEV 4.4): a note straight to disk, a workshop clip in
 // memory, the level strip of both, and noticing that the microphone went. A system hands over only a `Microphone`.
 //
-// macOS: ds-pad/Memo.swift (an input-only Audio Queue), ds-pad/Workshop.swift (AVAudioEngine). Windows:
+// macOS: ds-pad/Memo.swift (an input-only Audio Queue, for both). Windows:
 // WindowsDesk/WindowsControllerMicrophone.swift (WASAPI, or the controller's own over Bluetooth).
 import DSBase
 import DSConfig

@@ -118,6 +118,7 @@ final class PlatformBoundaryTests: XCTestCase {
         "Sources/PlatformHostWindows/": "PlatformHost elsewhere: the Windows platform under the name shared targets import",
         "Sources/ds-control-windows/": "the App's composition root on Windows (design.md §1); ds-pad is the one on macOS",
         "Sources/WindowsDesk/": "the runtime put onto Windows, for ds-control-windows",
+        "Sources/ds-control-coils/": "the macOS program that plays the USB voice coils apart from the app (AirPods, see its main.swift)",
         "Sources/ds-control-audiod/": "the macOS root helper for the Bluetooth audio plug-in (design.md §1: built on macOS only)",
     ]
     /// Everything else under `Sources` is shared, or will be: what is not there yet is on the exceptions list.

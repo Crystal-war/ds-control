@@ -40,6 +40,28 @@ final class MicrophoneLockRulesTests: XCTestCase {
         XCTAssertEqual(pin.sets, [3, 3], "off: the input is left where it is")
     }
 
+    /// Luna 2026-12-30: with the controller on the cable and AirPods as the system input, DS Control must open the
+    /// controller's microphone by name, never the AirPods; and a controller that changes from Bluetooth to the cable is
+    /// noticed even when the device list changed before it was known.
+    func testOverTheCableTheLockHoldsTheControllersOwnMicrophone() {
+        let pods = AudioInputDevice(id: 2, uid: "pods", name: "AirPods Pro"), pin = FakeInputPin()
+        XCTAssertEqual(MicrophoneLock.target([pods, wireless, pad], fallback: nil, transport: .usb), pad, "the plug-in's is silent over the cable")
+        XCTAssertEqual(MicrophoneLock.target([pods, pad, wireless], fallback: nil, transport: .usb, ownOverCable: true), wireless, "Windows' own is not")
+        pin.devices = [pods, pad]; pin.current = 2; pin.refuse = -1
+        let lock = MicrophoneLock(audio: .init(pin: pin))
+        var transport = ControllerTransport.bluetooth
+        lock.transport = { transport }
+        lock.configure(enabled: true, fallback: nil)
+        wait { lock.status["loaded"] as? Bool == true }
+        XCTAssertNil(lock.lockedInput); XCTAssertEqual(pin.sets, [])
+        transport = .usb; lock.controllerChanged()
+        wait { !pin.sets.isEmpty }
+        XCTAssertEqual(lock.status["current"] as? String, "pods", "the system still says AirPods")
+        XCTAssertEqual(lock.lockedInput, pad); XCTAssertEqual(lock.cableInput, pad)
+        lock.configure(enabled: false, fallback: nil)
+        XCTAssertNil(lock.lockedInput, "off: the system input is the user's choice")
+    }
+
     func testDictationOverTheVirtualMicrophoneWaitsForTheSystemInput() {
         let pin = FakeInputPin()
         pin.devices = [mac, wireless]; pin.current = 1; pin.refuse = -1
