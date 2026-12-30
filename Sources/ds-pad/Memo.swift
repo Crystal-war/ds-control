@@ -24,34 +24,46 @@ enum MemoEncoder {
     }
 }
 
-/// The system input (the locked microphone when design R1 is on), for the notes.
+/// A sample the Audio Queue writes: the notes' 16-bit whole numbers, or floats.
+protocol QueueSample { static var flags: AudioFormatFlags { get } }
+extension Int16: QueueSample { static var flags: AudioFormatFlags { kLinearPCMFormatFlagIsSignedInteger } }
+extension Float: QueueSample { static var flags: AudioFormatFlags { kLinearPCMFormatFlagIsFloat } }
+
+/// One microphone, for everything DS Control records on this Mac: the given one, else the locked one (design R1), else
+/// the system input when the lock is off.
 ///
 /// An input-only Audio Queue, not AVAudioEngine: the engine pairs the input with the system output in one aggregate
 /// device, so with Bluetooth headphones as the output macOS flips them into the headset profile (24 kHz, both ways)
 /// and the engine stalls and stops on the change — recordings came out empty and the Mac's sound went muddy.
 /// The queue converts to the rate asked for itself (the notes' 24 kHz mono 16-bit).
-final class QueueMicrophone: MicrophoneFeed {
-    private let rate: Int, take: (UnsafeBufferPointer<Int16>) -> Void
-    private let thread = DispatchQueue(label: "ds-control.memo.microphone")
+final class QueueMicrophone<Sample: QueueSample>: MicrophoneFeed {
+    private let rate: Int, device: String?, take: (UnsafeBufferPointer<Sample>) -> Void
+    private let thread = DispatchQueue(label: "ds-control.microphone.queue")
     private var queue: AudioQueueRef?
-    init(rate: Int, take: @escaping (UnsafeBufferPointer<Int16>) -> Void) { self.rate = rate; self.take = take }
+    init(rate: Int, device: String? = nil, take: @escaping (UnsafeBufferPointer<Sample>) -> Void) { self.rate = rate; self.device = device; self.take = take }
 
     func start() throws {
         // Design 4.2/5: Bluetooth capture moves into DS Control; until then the controller's microphone needs USB.
         if let link=DualSenseHID.connection.transport, link.viaPlugin, !MicrophoneLock.canStartDictation(link) { throw MicrophoneProblem.controllerOverBluetooth }
+        let size = UInt32(MemoryLayout<Sample>.size)
         var format = AudioStreamBasicDescription(mSampleRate: Double(rate), mFormatID: kAudioFormatLinearPCM,
-                                                 mFormatFlags: kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked,
-                                                 mBytesPerPacket: 2, mFramesPerPacket: 1, mBytesPerFrame: 2, mChannelsPerFrame: 1, mBitsPerChannel: 16, mReserved: 0)
+                                                 mFormatFlags: Sample.flags | kLinearPCMFormatFlagIsPacked,
+                                                 mBytesPerPacket: size, mFramesPerPacket: 1, mBytesPerFrame: size, mChannelsPerFrame: 1, mBitsPerChannel: size * 8, mReserved: 0)
         var made: AudioQueueRef?
         let status = AudioQueueNewInputWithDispatchQueue(&made, &format, 0, thread) { [take] queue, buffer, _, _, _ in
-            take(UnsafeRawBufferPointer(start: buffer.pointee.mAudioData, count: Int(buffer.pointee.mAudioDataByteSize)).bindMemory(to: Int16.self))
+            take(UnsafeRawBufferPointer(start: buffer.pointee.mAudioData, count: Int(buffer.pointee.mAudioDataByteSize)).bindMemory(to: Sample.self))
             AudioQueueEnqueueBuffer(queue, buffer, 0, nil)
         }
         guard status == noErr, let made else { throw MicrophoneProblem.unavailable }
+        if let uid = device ?? MicrophoneLock.shared.lockedInput?.uid {
+            let bound = made.listen(to: uid)
+            guard bound == noErr else { AudioQueueDispose(made, true); throw MicrophoneProblem.refused(String(bound)) }
+        }
         for _ in 0..<4 {
             var buffer: AudioQueueBufferRef?
-            // 0.1 s per buffer.
-            if AudioQueueAllocateBuffer(made, UInt32(rate / 10 * 2), &buffer) == noErr, let buffer { AudioQueueEnqueueBuffer(made, buffer, 0, nil) }
+            // 0.1 s per buffer; a named device is heard live by another computer, so 20 ms there.
+            let frames = UInt32(device == nil ? rate / 10 : rate / 50)
+            if AudioQueueAllocateBuffer(made, frames * size, &buffer) == noErr, let buffer { AudioQueueEnqueueBuffer(made, buffer, 0, nil) }
         }
         let started = AudioQueueStart(made, nil)
         guard started == noErr else { AudioQueueDispose(made, true); throw MicrophoneProblem.refused(String(started)) }

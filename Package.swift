@@ -107,6 +107,8 @@ targets += [
     // PlatformHost: the platform of the system being built, under one name on every system, for the shared targets
     // that cannot be handed it by a composition root (DSConfig's audio decoder, dsctl's local socket). XP-103.
     .target(name: "PlatformHost", dependencies: ["PAL", "PlatformMac"], path: "Sources/PlatformHostMac"),
+    // The USB voice coils' output, in a process of its own (embedded in DS Control.app by scripts/package-app.sh).
+    .executableTarget(name: "ds-control-coils", dependencies: ["PlatformMac", "VoiceCoil"], path: "Sources/ds-control-coils"),
     // 手柄办公控制:按住说话(豆包)+ 灯条随人声 + 鼠标 / 滚动 / 回车 / 切窗口
     .executableTarget(
         name: "ds-pad",

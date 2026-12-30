@@ -75,7 +75,6 @@
   "platform-import | Sources/ds-pad/Guide+Mac.swift" : 1,
   "platform-import | Sources/ds-pad/HandBack.swift" : 2,
   "platform-import | Sources/ds-pad/Handoff+Mac.swift" : 3,
-  "platform-import | Sources/ds-pad/HandoffMicrophone.swift" : 3,
   "platform-import | Sources/ds-pad/HapticStudio.swift" : 3,
   "platform-import | Sources/ds-pad/InstalledApplications.swift" : 1,
   "platform-import | Sources/ds-pad/IssueTrackers.swift" : 1,

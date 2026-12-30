@@ -24,6 +24,14 @@ private func voiceLevelCallback(_ userData: UnsafeMutableRawPointer?,
     AudioQueueEnqueueBuffer(queue, buffer, 0, nil)
 }
 
+extension AudioQueueRef {
+    /// 只从这只麦克风录，不跟系统默认输入。启动前调用。
+    func listen(to uid: String) -> OSStatus {
+        var uid = uid as CFString
+        return AudioQueueSetProperty(self, kAudioQueueProperty_CurrentDevice, &uid, UInt32(MemoryLayout<CFString>.size))
+    }
+}
+
 final class VoiceLevel {
     static let shared = VoiceLevel()
 
@@ -93,7 +101,6 @@ final class VoiceLevel {
     @discardableResult
     func start() -> Bool {
         guard !running else { return true }
-
         var format = AudioStreamBasicDescription(
             mSampleRate: Self.sampleRate,
             mFormatID: kAudioFormatLinearPCM,
@@ -112,21 +119,25 @@ final class VoiceLevel {
             return false
         }
 
-        // 指定麦克风(如 "Wireless Controller" 即 DualSense 的麦克风,仅 USB)
-        if DualSenseHID.connection.transport?.viaPlugin == true {
-            var uid = MicrophoneLock.bluetoothUID as CFString
-            guard AudioQueueSetProperty(q, kAudioQueueProperty_CurrentDevice, &uid, UInt32(MemoryLayout<CFString>.size)) == noErr else {
-                AudioQueueDispose(q, true); onError?(L10n.t("app.voiceLevel.bindBluetooth.error")); return false
-            }
-        } else if let hint = micNameHint, !hint.isEmpty {
-            if let device = Self.inputDevices().first(where: { $0.name.localizedCaseInsensitiveContains(hint) }),
-               var uid = Self.deviceUID(device.id) {
-                let status = AudioQueueSetProperty(q, kAudioQueueProperty_CurrentDevice, &uid,
-                                                   UInt32(MemoryLayout<CFString>.size))
-                if status != noErr { onError?(L10n.t("app.voiceLevel.switchFailed.error", ["status": status])) }
-            } else {
-                onError?(L10n.t("app.voiceLevel.notFound.error", ["hint": hint]))
-            }
+        // 只听手柄自己的麦克风（或 --mic 指定的那只），不跟系统默认输入：它可能忽然变成刚连上的耳机，
+        // 一打开耳机就进通话模式。找不到就不听，灯条照常呼吸。
+        let wanted: String?
+        if DualSenseHID.connection.transport?.viaPlugin == true { wanted = MicrophoneLock.bluetoothUID }
+        else if let hint = micNameHint, !hint.isEmpty {
+            wanted = Self.inputDevices().first { $0.name.localizedCaseInsensitiveContains(hint) }.flatMap { Self.deviceUID($0.id) as String? }
+        } else {
+            wanted = MicrophoneLock.shared.cableInput?.uid
+                ?? Self.inputDevices().lazy.filter { $0.name.localizedCaseInsensitiveContains("DualSense") }
+                    .compactMap { Self.deviceUID($0.id) as String? }.first { $0 != MicrophoneLock.bluetoothUID }
+        }
+        guard let wanted else {
+            AudioQueueDispose(q, true)
+            onError?(L10n.t("app.voiceLevel.notFound.error", ["hint": micNameHint ?? "DualSense"])); return false
+        }
+        let bound = q.listen(to: wanted)
+        guard bound == noErr else {
+            AudioQueueDispose(q, true)
+            onError?(L10n.t("app.voiceLevel.switchFailed.error", ["status": bound])); return false
         }
 
         for _ in 0..<4 {

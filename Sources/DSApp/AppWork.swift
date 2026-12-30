@@ -144,6 +144,8 @@ package final class AppWork {
         lock.restore(enabled: Configuration.live.dictation.micLock, fallback: stores.local.string(forKey: "micLockFallback")) {
             stores.local.set($1, forKey: "micLockFallback")
         }
+        let resumed = connection.onResume
+        connection.onResume = { resumed($0); lock.controllerChanged() }
 
         // Design VOICE R2: recording feels like the handoff toggle and lights up like dictation.
         let notes = MemoSession.shared

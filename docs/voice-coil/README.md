@@ -17,7 +17,8 @@ DualSense 经 USB 连接时是一个 4 声道、48 kHz 的音频设备，**声�
 | 事实 | 依据 |
 |---|---|
 | USB 下手柄是 4 输出声道、48 kHz 的音频设备。声道 1/2（下标 0/1）→ 耳机口或内置扬声器；声道 3/4（下标 2/3）→ 左 / 右音圈 | `system_profiler SPAudioDataType`；探针，维护人确认左右可分辨 |
-| 4 声道格式必须用 `kAudioChannelLayoutTag_DiscreteInOrder \| 4` 的离散布局；`AVAudioFormat(standardFormatWithSampleRate:channels: 4)` 返回 nil | 探针；`VoiceCoilOutput.start()` |
+| DS Control 的 USB 输出在单独的进程里（`ds-control-coils`）：macOS 按 App 决定谁拿走 AirPods，同一个 App 边放边录是 501 分，高过手机放歌的 301；只放不录、又固定在手柄上，就不会去要 | 系统日志，2026-12-30；`MacCoilHelper` |
+| 输出只用 AUHAL，初始化前就指定手柄，不用 `AVAudioEngine`：默认输出一变（比如 AirPods 连上），引擎会离开手柄跟过去 | `VoiceCoilOutput.start()` |
 | 设备主音量（element 0）**不影响**声道 3/4。音量为 0 时音圈照常工作 | 探针 P1：DS Control 退出 + 音量 0 → 正常 |
 | 音圈无感的根因是 `valid_flag0 0x02`（震动选择）。DS Control 的 `DualSenseHID.flush()` 在用过震动后每份报告都置 `report[1] \|= 0x03`、`report[39] \|= 0x04`，灯条更新会持续触发发送 | 探针 P1：DS Control 运行 + 音量拉满 → 无感 |
 | 手柄会记住「音圈关闭」：发 0x02 的程序退出后也不恢复，直到拔插 | 维护人发现 |

@@ -115,6 +115,33 @@ for arch in "${archs[@]}"; do
 done
 lipo -create "${web_hosts[@]}" -output "$app/Contents/MacOS/ds-control-web-host"
 chmod 755 "$app/Contents/MacOS/ds-control-web-host"
+# The USB voice coils' output (Sources/ds-control-coils): a bundle of its own, because macOS decides which app takes the
+# AirPods by bundle identifier, and one that plays and records at once takes them from the phone.
+coils_app="$app/Contents/Helpers/DS Control Coils.app"
+mkdir -p "$coils_app/Contents/MacOS"
+coil_hosts=()
+for arch in "${archs[@]}"; do
+  scratch="$cache/build-$arch"
+  swift build -c release --product ds-control-coils --arch "$arch" --disable-sandbox "${build_flags[@]}" --scratch-path "$scratch" --cache-path "$cache/spm-cache" --config-path "$cache/spm-config" --security-path "$cache/spm-security"
+  coil_hosts+=("$(swift build -c release --arch "$arch" --disable-sandbox "${build_flags[@]}" --scratch-path "$scratch" --cache-path "$cache/spm-cache" --config-path "$cache/spm-config" --security-path "$cache/spm-security" --show-bin-path)/ds-control-coils")
+done
+lipo -create "${coil_hosts[@]}" -output "$coils_app/Contents/MacOS/ds-control-coils"
+chmod 755 "$coils_app/Contents/MacOS/ds-control-coils"
+cat > "$coils_app/Contents/Info.plist" <<COILS
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.lunar13737.ds-control.coils</string>
+<key>CFBundleName</key><string>DS Control Coils</string>
+<key>CFBundleExecutable</key><string>ds-control-coils</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
+<key>CFBundleVersion</key><string>$build_stamp</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSBackgroundOnly</key><true/>
+</dict></plist>
+COILS
+plutil -lint "$coils_app/Contents/Info.plist"
 mkdir -p "$app/Contents/Resources"
 rm -rf "$app/Contents/Resources/browser-extension"
 rsync -a --exclude tests "$root/browser-extension/" "$app/Contents/Resources/browser-extension/"
@@ -199,6 +226,8 @@ for executable in "DS Control" ds-control-audiod ds-control-web-host dsctl; do
   cp "$app/Contents/MacOS/$executable" "$output/symbols/$executable"
   strip -x "$app/Contents/MacOS/$executable"
 done
+cp "$coils_app/Contents/MacOS/ds-control-coils" "$output/symbols/ds-control-coils"
+strip -x "$coils_app/Contents/MacOS/ds-control-coils"
 # Nothing in the App may name this computer's folders: the path has the user's name in it.
 if leaks="$(LC_ALL=C grep -rlaF -e "$root/" -e "$HOME/" "$app/Contents")"; then
   echo "these files have a path of this computer in them:" >&2; echo "$leaks" >&2; exit 1
@@ -223,6 +252,9 @@ codesign "${web_host_flags[@]}" "$app/Contents/MacOS/ds-control-web-host"
 dsctl_flags=(--force --sign "$identity" --timestamp=none --identifier com.lunar13737.ds-control.dsctl)   # AC-CLI
 if [ "$identity" != - ]; then dsctl_flags+=(--options runtime); fi
 codesign "${dsctl_flags[@]}" "$app/Contents/MacOS/dsctl"
+coils_flags=(--force --sign "$identity" --timestamp=none)
+if [ "$identity" != - ]; then coils_flags+=(--options runtime); fi
+codesign "${coils_flags[@]}" "$coils_app"
 codesign "${sign_flags[@]}" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 # Maintainer 2026-11-23: DS Control never depends on an Apple signing certificate. A signed build must carry only
